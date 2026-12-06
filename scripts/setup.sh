@@ -21,7 +21,6 @@ gh repo create irfanjat/devsecops-app --public --source=. --push --remote=origin
 echo "Creating devsecops-config repository..."
 TEMP_DIR=$(mktemp -d)
 cp -r k8s "$TEMP_DIR/"
-cp argocd-app.yaml "$TEMP_DIR/"
 cd "$TEMP_DIR"
 git init
 git add .
