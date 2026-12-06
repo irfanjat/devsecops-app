@@ -152,17 +152,25 @@ jobs:
     needs: [build-and-scan, config-scan]
     if: github.ref == 'refs/heads/main'
     steps:
-      - name: Check if CONFIG_REPO_PAT is set
-        id: check-secret
+      - name: Validate config repo token
+        id: check-token
+        env:
+          CONFIG_REPO_PAT: ${{ secrets.CONFIG_REPO_PAT }}
         run: |
-          if [ -n "${{ secrets.CONFIG_REPO_PAT }}" ]; then
-            echo "has_pat=true" >> "$GITHUB_OUTPUT"
+          if [ -z "$CONFIG_REPO_PAT" ]; then
+            echo "enabled=false" >> "$GITHUB_OUTPUT"
+            echo "::notice::CONFIG_REPO_PAT is not configured; skipping GitOps image update."
+            exit 0
+          fi
+          if curl -fsS -o /dev/null             -H "Authorization: Bearer $CONFIG_REPO_PAT"             "https://api.github.com/repos/${{ env.CONFIG_REPO }}"; then
+            echo "enabled=true" >> "$GITHUB_OUTPUT"
           else
-            echo "has_pat=false" >> "$GITHUB_OUTPUT"
+            echo "enabled=false" >> "$GITHUB_OUTPUT"
+            echo "::warning::CONFIG_REPO_PAT is invalid or expired; skipping GitOps image update."
           fi
 
       - name: Checkout config repo
-        if: steps.check-secret.outputs.has_pat == 'true'
+        if: steps.check-token.outputs.enabled == 'true'
         uses: actions/checkout@v4
         with:
           repository: ${{ env.CONFIG_REPO }}
@@ -170,13 +178,13 @@ jobs:
           path: config
 
       - name: Update image tag in deployment
-        if: steps.check-secret.outputs.has_pat == 'true'
+        if: steps.check-token.outputs.enabled == 'true'
         run: |
           sed -i "s|image: ghcr.io/irfanjat/devsecops-app:.*|image: ghcr.io/irfanjat/devsecops-app:${{ github.sha }}|g" config/k8s/deployment.yaml
           echo "Updated image tag to ${{ github.sha }}"
 
       - name: Commit and push to config repo
-        if: steps.check-secret.outputs.has_pat == 'true'
+        if: steps.check-token.outputs.enabled == 'true'
         run: |
           cd config
           git config user.name "github-actions[bot]"
